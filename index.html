@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ChartSense — Leitor Simples de Gráficos de Trading</title>
+    <title>ChartSense — Leitor de Gráficos com Banco de Habilidades</title>
     <meta
       name="description"
-      content="Aplicativo minimalista para visualizar gráficos de trading e gerar leituras técnicas claras com inteligência artificial."
+      content="Aplicativo minimalista para visualizar gráficos de trading e guiar decisões com um banco de dados de 6 habilidades em agentes especialistas."
     />
     <link
       rel="icon"
@@ -33,11 +33,11 @@
           </span>
           <div>
             <h1 class="brand-title">ChartSense</h1>
-            <p class="brand-subtitle">Leitura simples de gráficos</p>
+            <p class="brand-subtitle">6 Agentes &amp; Banco de Habilidades</p>
           </div>
         </div>
 
-        <nav class="mode-tabs" role="tablist" aria-label="Modo de leitura">
+        <nav class="mode-tabs" role="tablist" aria-label="Navegação principal">
           <button
             id="tab-live"
             class="mode-tab is-active"
@@ -49,37 +49,19 @@
             Gráfico
           </button>
           <button
-            id="tab-image"
+            id="tab-skills"
             class="mode-tab"
             role="tab"
             aria-selected="false"
-            data-mode="image"
+            data-mode="skills"
             type="button"
           >
-            Analisar Print
-          </button>
-          <button
-            id="tab-screen"
-            class="mode-tab"
-            role="tab"
-            aria-selected="false"
-            data-mode="screen"
-            type="button"
-          >
-            Capturar Tela
+            Banco de Habilidades
           </button>
         </nav>
 
         <div class="topbar-actions">
-          <button
-            id="btn-api-key"
-            class="btn-ghost"
-            type="button"
-            title="Configurar chave da API Gemini"
-          >
-            <span id="api-status-dot" class="status-dot"></span>
-            <span id="api-status-text">IA Local</span>
-          </button>
+          <span id="skills-count-pill" class="skills-pill">6/6 Agentes</span>
           <button
             id="btn-theme"
             class="btn-icon"
@@ -99,7 +81,7 @@
       </header>
 
       <main class="workspace">
-        <section class="stage" aria-label="Área do gráfico">
+        <section class="stage" aria-label="Área principal">
           <!-- LIVE CHART VIEW -->
           <div id="view-live" class="stage-view">
             <div class="toolbar">
@@ -111,7 +93,7 @@
                     <option value="BINANCE:ETHUSDT">ETH / USDT</option>
                     <option value="BINANCE:SOLUSDT">SOL / USDT</option>
                   </optgroup>
-                  <optgroup label="Multi-Mercado (Simulado / Referência)">
+                  <optgroup label="Multi-Mercado (Referência)">
                     <option value="DEMO:IBOV">IBOV (Índice)</option>
                     <option value="DEMO:PETR4">PETR4 (B3)</option>
                     <option value="DEMO:AAPL">AAPL (NASDAQ)</option>
@@ -169,124 +151,51 @@
                 Use o scroll para zoom e arraste para navegar pelos candles.
               </p>
               <div class="footer-actions">
-                <label class="toggle-chip" title="Atualiza a leitura automaticamente a cada 15 segundos">
+                <label class="toggle-chip" title="Atualiza a leitura dos 6 agentes a cada 15 segundos">
                   <input id="toggle-live-auto" type="checkbox" />
                   <span>Ao Vivo (15s)</span>
                 </label>
                 <button id="btn-analyze-live" class="btn-primary" type="button">
-                  Ler Gráfico com IA
+                  Ler Gráfico
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- IMAGE UPLOAD VIEW -->
-          <div id="view-image" class="stage-view hidden">
-            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Enviar imagem do gráfico">
-              <input id="image-input" type="file" accept="image/*" class="sr-only" />
-              <div id="dropzone-empty" class="dropzone-empty">
-                <div class="dropzone-icon" aria-hidden="true">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-                    <circle cx="9" cy="9" r="2" />
-                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-                  </svg>
-                </div>
-                <p class="dropzone-title">Arraste um print do gráfico ou clique para escolher</p>
-                <p class="dropzone-sub">
-                  Você também pode colar direto com <kbd>Ctrl</kbd> + <kbd>V</kbd> (TradingView, MetaTrader, Binance, Profit, etc.)
-                </p>
+          <!-- SKILLS DATABASE VIEW -->
+          <div id="view-skills" class="stage-view hidden">
+            <div class="toolbar">
+              <div>
+                <h2 class="section-heading">Banco de Habilidades (6 Agentes)</h2>
+                <p class="hint-text">Ative, desative ou ajuste os parâmetros de cada agente especialista.</p>
               </div>
-
-              <div id="dropzone-preview" class="dropzone-preview hidden">
-                <img id="preview-img" src="" alt="Pré-visualização do gráfico enviado" />
-                <button id="btn-clear-image" class="btn-clear-img" type="button" title="Remover imagem">
-                  Remover
-                </button>
-              </div>
-            </div>
-
-            <div class="image-controls">
-              <input
-                id="image-context"
-                class="text-input"
-                type="text"
-                placeholder="Contexto opcional (ex.: Gráfico diário de PETR4, buscando ponto de entrada)"
-              />
-              <button id="btn-analyze-image" class="btn-primary" type="button" disabled>
-                Ler Print com IA
+              <button id="btn-reset-skills" class="btn-ghost" type="button">
+                Restaurar Padrão
               </button>
             </div>
-          </div>
-
-          <!-- SCREEN CAPTURE VIEW -->
-          <div id="view-screen" class="stage-view hidden">
-            <div class="screen-card">
-              <div id="screen-empty" class="screen-empty">
-                <div class="dropzone-icon" aria-hidden="true">
-                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="20" height="14" x="2" y="3" rx="2" />
-                    <path d="M8 21h8M12 17v4" />
-                  </svg>
-                </div>
-                <p class="dropzone-title">Visualizar gráfico de outro app aberto</p>
-                <p class="dropzone-sub">
-                  Compartilhe a janela ou aba do TradingView, Profit, MetaTrader ou corretora para receber leituras ao vivo automaticamente.
-                </p>
-                <button id="btn-start-screen" class="btn-primary" type="button">
-                  Selecionar Janela / App
-                </button>
-              </div>
-
-              <div id="screen-live-wrap" class="screen-live-wrap hidden">
-                <video id="screen-video" autoplay playsinline muted></video>
-              </div>
-            </div>
-
-            <div class="stage-footer">
-              <p id="screen-status-text" class="hint-text">
-                Nenhuma janela conectada.
-              </p>
-              <div class="footer-actions">
-                <button id="btn-stop-screen" class="btn-ghost hidden" type="button">
-                  Parar Captura
-                </button>
-                <label class="toggle-chip" title="Captura e analisa a janela compartilhada a cada 15 segundos">
-                  <input id="toggle-screen-auto" type="checkbox" disabled />
-                  <span>Ao Vivo (15s)</span>
-                </label>
-                <button id="btn-analyze-screen" class="btn-primary" type="button" disabled>
-                  Ler Tela Agora
-                </button>
-              </div>
-            </div>
+            <div id="skills-grid" class="skills-grid"></div>
           </div>
         </section>
 
-        <!-- RIGHT SIDEBAR: AI READING -->
-        <aside class="reading-panel" aria-label="Leitura do gráfico">
+        <!-- RIGHT SIDEBAR: MULTI-AGENT READING -->
+        <aside class="reading-panel" aria-label="Leitura dos agentes">
           <div class="reading-header">
-            <h2 class="reading-title">Leitura do Gráfico</h2>
+            <h2 class="reading-title">Leitura dos Agentes</h2>
             <span id="reading-badge" class="trend-badge is-neutral">Aguardando</span>
           </div>
 
           <div id="reading-empty" class="reading-empty">
-            <p class="reading-empty-title">Pronto para analisar</p>
+            <p class="reading-empty-title">Pronto para guiar</p>
             <p class="reading-empty-text">
-              Clique em <strong>Ler Gráfico com IA</strong> para receber uma leitura direta de tendência, suportes, resistências e pontos de atenção.
+              Clique em <strong>Ler Gráfico</strong> para acionar os 6 agentes do banco de habilidades e identificar a situação atual do mercado.
             </p>
-          </div>
-
-          <div id="reading-loading" class="reading-loading hidden" aria-live="polite">
-            <div class="spinner"></div>
-            <p>Lendo estrutura do gráfico...</p>
           </div>
 
           <div id="reading-error" class="reading-error hidden" role="alert"></div>
 
           <div id="reading-content" class="reading-content hidden">
             <div class="reading-block">
-              <h3>Resumo</h3>
+              <h3>Situação Atual</h3>
               <p id="res-summary" class="reading-summary"></p>
             </div>
 
@@ -301,49 +210,27 @@
               </div>
             </div>
 
-            <div class="reading-block">
-              <h3>Sinais &amp; Padrões</h3>
-              <ul id="res-signals" class="bullet-list"></ul>
+            <div id="lead-agent-box" class="lead-agent-box">
+              <div class="lead-agent-top">
+                <span class="level-label">Agente Guia Principal</span>
+                <span id="lead-agent-status" class="agent-pill"></span>
+              </div>
+              <strong id="lead-agent-name" class="lead-agent-name"></strong>
+              <p id="lead-agent-guidance" class="reading-watch"></p>
             </div>
 
             <div class="reading-block">
-              <h3>O que observar agora</h3>
-              <p id="res-watch" class="reading-watch"></p>
+              <h3>Todos os Agentes Ativos</h3>
+              <div id="res-agents" class="agent-list"></div>
             </div>
 
-            <p id="res-engine" class="reading-meta"></p>
             <p class="disclaimer">
-              Conteúdo meramente educativo. Não constitui recomendação de compra ou venda.
+              Leitura determinística baseada nas regras do Banco de Habilidades. Conteúdo educativo.
             </p>
           </div>
         </aside>
       </main>
     </div>
-
-    <!-- API KEY MODAL -->
-    <dialog id="api-modal" class="modal">
-      <form method="dialog" class="modal-card" id="api-form">
-        <div class="modal-head">
-          <h2>Configurar Gemini AI</h2>
-          <button id="btn-close-modal" class="btn-icon" type="button" aria-label="Fechar">✕</button>
-        </div>
-        <p class="modal-desc">
-          Para analisar <strong>prints de gráficos</strong> (imagens) e obter leituras avançadas por IA, informe sua chave da API do Google Gemini. Ela fica salva apenas nesta sessão do navegador.
-        </p>
-        <label class="field-label" for="gemini-key-input">Gemini API Key</label>
-        <input
-          id="gemini-key-input"
-          class="text-input"
-          type="password"
-          placeholder="AIza..."
-          autocomplete="off"
-        />
-        <div class="modal-actions">
-          <button id="btn-clear-key" class="btn-ghost" type="button">Limpar</button>
-          <button id="btn-save-key" class="btn-primary" type="submit">Salvar chave</button>
-        </div>
-      </form>
-    </dialog>
 
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -39,6 +39,24 @@ export function calculateRSI(candles, period = 14) {
   return Number((100 - 100 / (1 + rs)).toFixed(1));
 }
 
+export function calculateATR(candles, period = 14) {
+  if (candles.length <= period) return null;
+  const trs = [];
+  for (let i = 1; i < candles.length; i++) {
+    const curr = candles[i];
+    const prevClose = candles[i - 1].close;
+    const tr = Math.max(
+      curr.high - curr.low,
+      Math.abs(curr.high - prevClose),
+      Math.abs(curr.low - prevClose)
+    );
+    trs.push(tr);
+  }
+  const recent = trs.slice(-period);
+  const atr = recent.reduce((acc, v) => acc + v, 0) / recent.length;
+  return atr;
+}
+
 export function formatPrice(value) {
   if (value === null || value === undefined || Number.isNaN(value)) return '—';
   const abs = Math.abs(value);

@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-28T13:41:00.000Z",
+  "skills": [
+    {
+      "id": "trend-agent",
+      "name": "Agente de Tendência",
+      "category": "Direção",
+      "situation": "Mercado direcional (alta ou baixa definida)",
+      "enabled": true,
+      "weight": 1.2,
+      "params": {
+        "fastEma": 20,
+        "slowEma": 50,
+        "stretchPct": 2.5
+      },
+      "description": "Identifica a direção predominante usando o alinhamento das médias móveis e verifica se o preço está saudável ou esticado.",
+      "guidance": {
+        "bull": "Priorize compras em recuos próximos à EMA 20. Evite perseguir candles muito distantes da média.",
+        "bear": "Priorize proteção ou vendas em repiques até a EMA 20. Evite tentar adivinhar fundo contra a tendência.",
+        "neutral": "Médias sem alinhamento claro. Reduza o tamanho da posição e aguarde definição direcional."
+      }
+    },
+    {
+      "id": "sr-agent",
+      "name": "Agente de Suporte & Resistência",
+      "category": "Estrutura",
+      "situation": "Preço próximo a topos, fundos ou zonas de liquidez",
+      "enabled": true,
+      "weight": 1.15,
+      "params": {
+        "lookback": 80,
+        "proximityPct": 0.8
+      },
+      "description": "Mapeia os principais fundos (suportes) e topos (resistências) recentes e mede a distância atual do preço até essas barreiras.",
+      "guidance": {
+        "nearSupport": "Preço encostado em suporte relevante. Observe se há rejeição compradora antes de agir.",
+        "nearResistance": "Preço testando resistência. Cuidado com compras no teto; aguarde rompimento confirmado ou realize parciais.",
+        "midRange": "Preço no meio do caminho entre suporte e resistência. Relação risco/retorno menos favorável."
+      }
+    },
+    {
+      "id": "momentum-agent",
+      "name": "Agente de Momentum (RSI)",
+      "category": "Força",
+      "situation": "Movimentos acelerados, sobrecompra ou sobrevenda",
+      "enabled": true,
+      "weight": 1.0,
+      "params": {
+        "rsiPeriod": 14,
+        "overbought": 70,
+        "oversold": 30
+      },
+      "description": "Mede a força e velocidade do movimento pelo RSI (14) para detectar exaustão compradora ou vendedora.",
+      "guidance": {
+        "overbought": "RSI em sobrecompra. O ativo pode continuar forte, mas novas compras têm maior risco de correção.",
+        "oversold": "RSI em sobrevenda. Pressão vendedora esticada; atenção a sinais de repique ou divergência.",
+        "balanced": "Momentum equilibrado sem extremos. Movimento tem espaço para continuar na direção vigente."
+      }
+    },
+    {
+      "id": "price-action-agent",
+      "name": "Agente de Price Action",
+      "category": "Gatilho",
+      "situation": "Formação de padrões de candle e rejeição",
+      "enabled": true,
+      "weight": 1.1,
+      "params": {
+        "dojiRatio": 0.18,
+        "wickMultiplier": 2.0
+      },
+      "description": "Lê a anatomia dos últimos candles (engolfo, martelo/pin bar, doji e rompimento de máxima/mínima anterior).",
+      "guidance": {
+        "bullSignal": "Candle atual mostra resposta compradora (engolfo, rejeição inferior ou rompimento de máxima).",
+        "bearSignal": "Candle atual mostra pressão vendedora (engolfo de baixa, rejeição superior ou perda de mínima).",
+        "indecision": "Candle de indecisão (corpo pequeno). Aguarde o próximo fechamento confirmar o lado vencedor."
+      }
+    },
+    {
+      "id": "breakout-agent",
+      "name": "Agente de Rompimento & Volume",
+      "category": "Confirmação",
+      "situation": "Consolidação estreita ou rompimento com volume",
+      "enabled": true,
+      "weight": 1.05,
+      "params": {
+        "volumePeriod": 20,
+        "volumeSpike": 1.4
+      },
+      "description": "Compara o volume atual com a média de 20 períodos para validar se um movimento tem participação real ou risco de falso rompimento.",
+      "guidance": {
+        "strongVolume": "Volume acima da média valida o movimento atual e reduz a chance de armadilha.",
+        "weakVolume": "Volume abaixo da média. Desconfie de rompimentos sem força e evite entradas precipitadas.",
+        "compression": "Volatilidade comprimida com volume estável; cenário típico de preparação para movimento forte."
+      }
+    },
+    {
+      "id": "risk-agent",
+      "name": "Agente Guardião de Risco",
+      "category": "Proteção",
+      "situation": "Avaliação contínua de volatilidade e risco/retorno",
+      "enabled": true,
+      "weight": 1.25,
+      "params": {
+        "atrPeriod": 14,
+        "minRiskReward": 1.5,
+        "highVolatilityPct": 2.5
+      },
+      "description": "Calcula o ATR (volatilidade) e estima a relação risco/retorno entre o suporte mais próximo (stop) e a resistência (alvo).",
+      "guidance": {
+        "favorable": "Relação risco/retorno técnica favorável e volatilidade sob controle.",
+        "unfavorable": "Relação risco/retorno apertada (alvo próximo ou stop longo). Melhor aguardar preço mais limpo.",
+        "highVol": "Volatilidade elevada no ativo. Reduza o lote e amplie a margem de segurança do stop."
+      }
+    }
+  ]
+}

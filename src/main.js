@@ -4,8 +4,9 @@ import {
   LineSeries,
   HistogramSeries,
 } from 'lightweight-charts';
-import { calculateEMA, analyzeCandlesLocally, formatPrice } from './lib/indicators.js';
+import { calculateEMA, formatPrice } from './lib/indicators.js';
 import { fetchMarketCandles, parseCSV } from './lib/marketData.js';
+import { evaluateSkills } from './lib/skillsEngine.js';
 
 // State
 const state = {
@@ -19,23 +20,17 @@ const state = {
   showEma50: true,
   showVolume: true,
   theme: localStorage.getItem('chartsense_theme') || 'light',
-  apiKey: sessionStorage.getItem('chartsense_gemini_key') || '',
-  hasServerKey: false,
-  imageBase64: null,
-  imageMimeType: null,
+  skills: [],
   liveAutoTimer: null,
-  screenStream: null,
-  screenAutoTimer: null,
 };
 
 // DOM refs
 const els = {
   tabLive: document.getElementById('tab-live'),
-  tabImage: document.getElementById('tab-image'),
-  tabScreen: document.getElementById('tab-screen'),
+  tabSkills: document.getElementById('tab-skills'),
   viewLive: document.getElementById('view-live'),
-  viewImage: document.getElementById('view-image'),
-  viewScreen: document.getElementById('view-screen'),
+  viewSkills: document.getElementById('view-skills'),
+  skillsCountPill: document.getElementById('skills-count-pill'),
   marketSelect: document.getElementById('market-select'),
   tfButtons: document.querySelectorAll('.seg-btn[data-tf]'),
   toggleEma20: document.getElementById('toggle-ema20'),
@@ -49,44 +44,23 @@ const els = {
   liveUpdatedAt: document.getElementById('live-updated-at'),
   toggleLiveAuto: document.getElementById('toggle-live-auto'),
   btnAnalyzeLive: document.getElementById('btn-analyze-live'),
-  dropzone: document.getElementById('dropzone'),
-  imageInput: document.getElementById('image-input'),
-  dropzoneEmpty: document.getElementById('dropzone-empty'),
-  dropzonePreview: document.getElementById('dropzone-preview'),
-  previewImg: document.getElementById('preview-img'),
-  btnClearImage: document.getElementById('btn-clear-image'),
-  imageContext: document.getElementById('image-context'),
-  btnAnalyzeImage: document.getElementById('btn-analyze-image'),
-  screenEmpty: document.getElementById('screen-empty'),
-  screenLiveWrap: document.getElementById('screen-live-wrap'),
-  screenVideo: document.getElementById('screen-video'),
-  screenStatusText: document.getElementById('screen-status-text'),
-  btnStartScreen: document.getElementById('btn-start-screen'),
-  btnStopScreen: document.getElementById('btn-stop-screen'),
-  toggleScreenAuto: document.getElementById('toggle-screen-auto'),
-  btnAnalyzeScreen: document.getElementById('btn-analyze-screen'),
+  skillsGrid: document.getElementById('skills-grid'),
+  btnResetSkills: document.getElementById('btn-reset-skills'),
   readingBadge: document.getElementById('reading-badge'),
   readingEmpty: document.getElementById('reading-empty'),
-  readingLoading: document.getElementById('reading-loading'),
   readingError: document.getElementById('reading-error'),
   readingContent: document.getElementById('reading-content'),
   resSummary: document.getElementById('res-summary'),
   resSupports: document.getElementById('res-supports'),
   resResistances: document.getElementById('res-resistances'),
-  resSignals: document.getElementById('res-signals'),
-  resWatch: document.getElementById('res-watch'),
-  resEngine: document.getElementById('res-engine'),
+  leadAgentBox: document.getElementById('lead-agent-box'),
+  leadAgentName: document.getElementById('lead-agent-name'),
+  leadAgentStatus: document.getElementById('lead-agent-status'),
+  leadAgentGuidance: document.getElementById('lead-agent-guidance'),
+  resAgents: document.getElementById('res-agents'),
   btnTheme: document.getElementById('btn-theme'),
   iconMoon: document.getElementById('icon-moon'),
   iconSun: document.getElementById('icon-sun'),
-  btnApiKey: document.getElementById('btn-api-key'),
-  apiStatusDot: document.getElementById('api-status-dot'),
-  apiStatusText: document.getElementById('api-status-text'),
-  apiModal: document.getElementById('api-modal'),
-  apiForm: document.getElementById('api-form'),
-  geminiKeyInput: document.getElementById('gemini-key-input'),
-  btnCloseModal: document.getElementById('btn-close-modal'),
-  btnClearKey: document.getElementById('btn-clear-key'),
 };
 
 // Chart setup
@@ -120,16 +94,9 @@ function initChart() {
       vertLines: { color: colors.grid },
       horzLines: { color: colors.grid },
     },
-    rightPriceScale: {
-      borderColor: colors.border,
-    },
-    timeScale: {
-      borderColor: colors.border,
-      timeVisible: true,
-    },
-    crosshair: {
-      mode: 0,
-    },
+    rightPriceScale: { borderColor: colors.border },
+    timeScale: { borderColor: colors.border, timeVisible: true },
+    crosshair: { mode: 0 },
   });
 
   candleSeries = chart.addSeries(CandlestickSeries, {
@@ -164,11 +131,8 @@ function initChart() {
 
   chart.subscribeCrosshairMove((param) => {
     const data = param.seriesData.get(candleSeries);
-    if (data) {
-      updateOhlcHud(data);
-    } else if (state.candles.length) {
-      updateOhlcHud(state.candles[state.candles.length - 1]);
-    }
+    if (data) updateOhlcHud(data);
+    else if (state.candles.length) updateOhlcHud(state.candles[state.candles.length - 1]);
   });
 
   const ro = new ResizeObserver(() => {
@@ -232,14 +196,8 @@ function applyTheme(theme) {
   if (chart) {
     const colors = getChartColors();
     chart.applyOptions({
-      layout: {
-        background: { color: colors.background },
-        textColor: colors.text,
-      },
-      grid: {
-        vertLines: { color: colors.grid },
-        horzLines: { color: colors.grid },
-      },
+      layout: { background: { color: colors.background }, textColor: colors.text },
+      grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       rightPriceScale: { borderColor: colors.border },
       timeScale: { borderColor: colors.border },
     });
@@ -250,34 +208,60 @@ function applyTheme(theme) {
 function switchMode(mode) {
   state.mode = mode;
   els.tabLive.classList.toggle('is-active', mode === 'live');
-  els.tabImage.classList.toggle('is-active', mode === 'image');
-  els.tabScreen.classList.toggle('is-active', mode === 'screen');
+  els.tabSkills.classList.toggle('is-active', mode === 'skills');
   els.tabLive.setAttribute('aria-selected', String(mode === 'live'));
-  els.tabImage.setAttribute('aria-selected', String(mode === 'image'));
-  els.tabScreen.setAttribute('aria-selected', String(mode === 'screen'));
+  els.tabSkills.setAttribute('aria-selected', String(mode === 'skills'));
   els.viewLive.classList.toggle('hidden', mode !== 'live');
-  els.viewImage.classList.toggle('hidden', mode !== 'image');
-  els.viewScreen.classList.toggle('hidden', mode !== 'screen');
+  els.viewSkills.classList.toggle('hidden', mode !== 'skills');
 }
 
 // Reading UI
 function setReadingState(view) {
   els.readingEmpty.classList.toggle('hidden', view !== 'empty');
-  els.readingLoading.classList.toggle('hidden', view !== 'loading');
   els.readingError.classList.toggle('hidden', view !== 'error');
   els.readingContent.classList.toggle('hidden', view !== 'content');
 }
 
-function renderReading(data) {
-  els.readingBadge.textContent = data.trend || 'Lateral';
-  els.readingBadge.className = `trend-badge is-${data.trendTone || 'neutral'}`;
-  els.resSummary.textContent = data.summary || '';
+function nowTimeLabel() {
+  return new Date().toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
 
-  els.resSupports.innerHTML = (data.supports || ['—']).map((s) => `<li>${s}</li>`).join('');
-  els.resResistances.innerHTML = (data.resistances || ['—']).map((r) => `<li>${r}</li>`).join('');
-  els.resSignals.innerHTML = (data.signals || []).map((sig) => `<li>${sig}</li>`).join('');
-  els.resWatch.textContent = data.watch || '';
-  els.resEngine.textContent = data.engine || '';
+function renderReading(result) {
+  if (!result) return;
+  els.readingBadge.textContent = result.trend || 'Lateral';
+  els.readingBadge.className = `trend-badge is-${result.trendTone || 'neutral'}`;
+  els.resSummary.textContent = result.summary || '';
+
+  els.resSupports.innerHTML = (result.supports || ['—']).map((s) => `<li>${s}</li>`).join('');
+  els.resResistances.innerHTML = (result.resistances || ['—']).map((r) => `<li>${r}</li>`).join('');
+
+  if (result.leadAgent) {
+    els.leadAgentBox.classList.remove('hidden');
+    els.leadAgentName.textContent = result.leadAgent.name;
+    els.leadAgentStatus.textContent = result.leadAgent.statusLabel;
+    els.leadAgentStatus.className = `agent-pill is-${result.leadAgent.tone || 'neutral'}`;
+    els.leadAgentGuidance.textContent = result.leadAgent.guidance;
+  } else {
+    els.leadAgentBox.classList.add('hidden');
+  }
+
+  els.resAgents.innerHTML = (result.agents || [])
+    .map(
+      (ag) => `
+      <div class="agent-row">
+        <div class="agent-row-top">
+          <span class="agent-row-name">${ag.name}</span>
+          <span class="agent-pill is-${ag.tone || 'neutral'}">${ag.statusLabel}</span>
+        </div>
+        <span class="agent-row-metric">${ag.metric}</span>
+        <p class="agent-row-guidance">${ag.guidance}</p>
+      </div>`
+    )
+    .join('');
 
   setReadingState('content');
 }
@@ -289,83 +273,11 @@ function showReadingError(msg) {
   setReadingState('error');
 }
 
-// API Key status
-async function checkServerHealth() {
-  try {
-    const res = await fetch('/api/health');
-    const data = await res.json();
-    state.hasServerKey = Boolean(data.hasServerKey);
-  } catch {
-    state.hasServerKey = false;
-  }
-  updateApiStatusUI();
-}
-
-function hasAiKey() {
-  return Boolean(state.apiKey || state.hasServerKey);
-}
-
-function updateApiStatusUI() {
-  const ready = hasAiKey();
-  els.apiStatusDot.classList.toggle('is-ready', ready);
-  els.apiStatusText.textContent = ready ? 'Gemini IA' : 'IA Local';
-}
-
-function captureChartScreenshotBase64() {
-  if (!chart || typeof chart.takeScreenshot !== 'function') return null;
-  try {
-    const canvas = chart.takeScreenshot();
-    const dataUrl = canvas.toDataURL('image/png');
-    return dataUrl.split(',')[1] || null;
-  } catch {
-    return null;
-  }
-}
-
-function nowTimeLabel() {
-  return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-
-// Analyze handlers
-async function handleAnalyzeLive({ silent = false } = {}) {
+function runAgentsEvaluation() {
   if (!state.candles.length) return;
-  if (!silent) {
-    setReadingState('loading');
-    els.readingBadge.textContent = 'Analisando';
-    els.readingBadge.className = 'trend-badge is-neutral';
-  }
-
-  if (hasAiKey()) {
-    try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (state.apiKey) headers['x-gemini-api-key'] = state.apiKey;
-      const chartImage = captureChartScreenshotBase64();
-      const res = await fetch('/api/analyze', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          mode: 'candles',
-          symbol: state.symbolName,
-          timeframe: state.timeframe,
-          candles: state.candles,
-          imageBase64: chartImage,
-          mimeType: chartImage ? 'image/png' : undefined,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        renderReading(data);
-        els.liveUpdatedAt.textContent = `Leitura atualizada às ${nowTimeLabel()}.`;
-        return;
-      }
-    } catch {
-      // Fallback to local engine
-    }
-  }
-
-  const localReading = analyzeCandlesLocally(state.candles, state.symbolName, state.timeframe);
-  renderReading(localReading);
-  els.liveUpdatedAt.textContent = `Leitura atualizada às ${nowTimeLabel()}.`;
+  const result = evaluateSkills(state.candles, state.skills, state.symbolName, state.timeframe);
+  renderReading(result);
+  els.liveUpdatedAt.textContent = `Leitura dos agentes atualizada às ${nowTimeLabel()}.`;
 }
 
 function setLiveAutoRefresh(enabled) {
@@ -374,224 +286,141 @@ function setLiveAutoRefresh(enabled) {
     state.liveAutoTimer = null;
   }
   if (!enabled) return;
-  handleAnalyzeLive();
+  runAgentsEvaluation();
   state.liveAutoTimer = setInterval(async () => {
     if (state.mode !== 'live') return;
     await loadMarket();
-    await handleAnalyzeLive({ silent: true });
+    runAgentsEvaluation();
   }, 15000);
 }
 
-// Screen Capture (getDisplayMedia)
-async function startScreenCapture() {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    showReadingError('Seu navegador não suporta captura de tela (getDisplayMedia).');
-    return;
-  }
-  try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 15 },
-      audio: false,
-    });
-    state.screenStream = stream;
-    els.screenVideo.srcObject = stream;
-    els.screenEmpty.classList.add('hidden');
-    els.screenLiveWrap.classList.remove('hidden');
-    els.btnStopScreen.classList.remove('hidden');
-    els.toggleScreenAuto.disabled = false;
-    els.btnAnalyzeScreen.disabled = false;
-    els.screenStatusText.textContent = 'Janela conectada. Pronto para leitura ao vivo.';
+// Skills Database UI & API
+function updateSkillsCountPill() {
+  const total = state.skills.length;
+  const active = state.skills.filter((s) => s.enabled !== false).length;
+  els.skillsCountPill.textContent = `${active}/${total} Agentes`;
+}
 
-    const [track] = stream.getVideoTracks();
-    if (track) {
-      track.addEventListener('ended', () => stopScreenCapture());
-    }
+async function loadSkillsDb() {
+  try {
+    const res = await fetch('/api/skills');
+    const data = await res.json();
+    state.skills = Array.isArray(data.skills) ? data.skills : [];
   } catch {
-    els.screenStatusText.textContent = 'Captura cancelada pelo usuário.';
+    state.skills = [];
   }
+  updateSkillsCountPill();
+  renderSkillsGrid();
 }
 
-function stopScreenCapture() {
-  if (state.screenAutoTimer) {
-    clearInterval(state.screenAutoTimer);
-    state.screenAutoTimer = null;
-  }
-  els.toggleScreenAuto.checked = false;
-  els.toggleScreenAuto.disabled = true;
-  els.btnAnalyzeScreen.disabled = true;
-  els.btnStopScreen.classList.add('hidden');
-
-  if (state.screenStream) {
-    state.screenStream.getTracks().forEach((t) => t.stop());
-    state.screenStream = null;
-  }
-  els.screenVideo.srcObject = null;
-  els.screenLiveWrap.classList.add('hidden');
-  els.screenEmpty.classList.remove('hidden');
-  els.screenStatusText.textContent = 'Nenhuma janela conectada.';
-}
-
-function captureVideoFrameBase64() {
-  const video = els.screenVideo;
-  if (!video || !video.videoWidth || !video.videoHeight) return null;
-  const maxWidth = 1440;
-  const scale = Math.min(1, maxWidth / video.videoWidth);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(video.videoWidth * scale);
-  canvas.height = Math.round(video.videoHeight * scale);
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  const dataUrl = canvas.toDataURL('image/png');
-  return dataUrl.split(',')[1] || null;
-}
-
-async function handleAnalyzeScreen({ silent = false } = {}) {
-  const frameBase64 = captureVideoFrameBase64();
-  if (!frameBase64) return;
-
-  if (!hasAiKey()) {
-    setScreenAutoRefresh(false);
-    els.toggleScreenAuto.checked = false;
-    showReadingError(
-      'Para analisar a janela capturada ao vivo, configure uma Gemini API Key em "IA Local" no topo.'
-    );
-    els.apiModal.showModal();
-    return;
-  }
-
-  if (!silent) {
-    setReadingState('loading');
-    els.readingBadge.textContent = 'Analisando';
-    els.readingBadge.className = 'trend-badge is-neutral';
-  }
-
+async function patchSkill(id, payload) {
   try {
-    const headers = { 'Content-Type': 'application/json' };
-    if (state.apiKey) headers['x-gemini-api-key'] = state.apiKey;
-    const res = await fetch('/api/analyze', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        mode: 'image',
-        imageBase64: frameBase64,
-        mimeType: 'image/png',
-        context: 'Captura ao vivo de janela de trading aberta.',
-      }),
+    const res = await fetch(`/api/skills/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
-    if (!res.ok) {
-      if (!silent) showReadingError(data.error || 'Falha ao analisar tela.');
-      return;
+    if (res.ok && data.skill) {
+      const idx = state.skills.findIndex((s) => s.id === id);
+      if (idx !== -1) state.skills[idx] = data.skill;
+      updateSkillsCountPill();
+      renderSkillsGrid();
     }
-    renderReading(data);
-    els.screenStatusText.textContent = `Leitura ao vivo atualizada às ${nowTimeLabel()}.`;
   } catch {
-    if (!silent) showReadingError('Erro de conexão com o servidor de análise.');
+    showReadingError('Erro ao salvar alteração no banco de habilidades.');
   }
 }
 
-function setScreenAutoRefresh(enabled) {
-  if (state.screenAutoTimer) {
-    clearInterval(state.screenAutoTimer);
-    state.screenAutoTimer = null;
-  }
-  if (!enabled || !state.screenStream) return;
-  handleAnalyzeScreen();
-  state.screenAutoTimer = setInterval(() => {
-    if (state.mode !== 'screen' || !state.screenStream) return;
-    handleAnalyzeScreen({ silent: true });
-  }, 15000);
-}
-
-async function handleAnalyzeImage() {
-  if (!state.imageBase64 || !state.imageMimeType) return;
-
-  if (!hasAiKey()) {
-    showReadingError(
-      'Para ler prints de gráficos, configure uma Gemini API Key clicando em "IA Local" no topo.'
-    );
-    els.apiModal.showModal();
-    return;
-  }
-
-  setReadingState('loading');
-  els.readingBadge.textContent = 'Analisando';
-  els.readingBadge.className = 'trend-badge is-neutral';
-
+async function resetSkillsDb() {
   try {
-    const headers = { 'Content-Type': 'application/json' };
-    if (state.apiKey) headers['x-gemini-api-key'] = state.apiKey;
-    const res = await fetch('/api/analyze', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        mode: 'image',
-        imageBase64: state.imageBase64,
-        mimeType: state.imageMimeType,
-        context: els.imageContext.value.trim(),
-      }),
-    });
+    const res = await fetch('/api/skills/reset', { method: 'POST' });
     const data = await res.json();
-    if (!res.ok) {
-      showReadingError(data.error || 'Falha ao analisar a imagem.');
-      return;
+    if (res.ok && Array.isArray(data.skills)) {
+      state.skills = data.skills;
+      updateSkillsCountPill();
+      renderSkillsGrid();
     }
-    renderReading(data);
   } catch {
-    showReadingError('Erro de conexão com o servidor de análise.');
+    showReadingError('Erro ao restaurar banco de habilidades.');
   }
 }
 
-// Image handling
-function loadImageFile(file) {
-  if (!file || !file.type.startsWith('image/')) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const dataUrl = String(reader.result || '');
-    const [meta, base64] = dataUrl.split(',');
-    const mimeMatch = meta.match(/data:(.*?);/);
-    state.imageBase64 = base64 || null;
-    state.imageMimeType = mimeMatch ? mimeMatch[1] : file.type;
-    els.previewImg.src = dataUrl;
-    els.dropzoneEmpty.classList.add('hidden');
-    els.dropzonePreview.classList.remove('hidden');
-    els.btnAnalyzeImage.disabled = false;
-  };
-  reader.readAsDataURL(file);
-}
+function renderSkillsGrid() {
+  els.skillsGrid.innerHTML = state.skills
+    .map((skill) => {
+      const paramsHtml = Object.entries(skill.params || {})
+        .map(
+          ([key, val]) => `
+          <div class="param-field">
+            <label for="param-${skill.id}-${key}">${key}</label>
+            <input
+              id="param-${skill.id}-${key}"
+              type="number"
+              step="any"
+              value="${val}"
+              data-skill-id="${skill.id}"
+              data-param-key="${key}"
+            />
+          </div>`
+        )
+        .join('');
 
-function clearImage() {
-  state.imageBase64 = null;
-  state.imageMimeType = null;
-  els.previewImg.src = '';
-  els.imageInput.value = '';
-  els.dropzoneEmpty.classList.remove('hidden');
-  els.dropzonePreview.classList.add('hidden');
-  els.btnAnalyzeImage.disabled = true;
+      return `
+        <article class="skill-card ${skill.enabled ? '' : 'is-disabled'}">
+          <div class="skill-card-head">
+            <div>
+              <span class="skill-cat">${skill.category}</span>
+              <h3 class="skill-name">${skill.name}</h3>
+            </div>
+            <label class="toggle-chip">
+              <input
+                type="checkbox"
+                data-toggle-skill="${skill.id}"
+                ${skill.enabled ? 'checked' : ''}
+              />
+              <span>${skill.enabled ? 'Ativo' : 'Pausado'}</span>
+            </label>
+          </div>
+          <p class="skill-situation">Guia: ${skill.situation}</p>
+          <p class="skill-desc">${skill.description}</p>
+          <div class="skill-params">${paramsHtml}</div>
+        </article>`;
+    })
+    .join('');
+
+  els.skillsGrid.querySelectorAll('input[data-toggle-skill]').forEach((input) => {
+    input.addEventListener('change', (e) => {
+      patchSkill(e.target.dataset.toggleSkill, { enabled: e.target.checked });
+    });
+  });
+
+  els.skillsGrid.querySelectorAll('input[data-param-key]').forEach((input) => {
+    input.addEventListener('change', (e) => {
+      const num = Number(e.target.value);
+      if (Number.isNaN(num)) return;
+      const skillId = e.target.dataset.skillId;
+      const paramKey = e.target.dataset.paramKey;
+      patchSkill(skillId, { params: { [paramKey]: num } });
+    });
+  });
 }
 
 // Event Listeners
 els.tabLive.addEventListener('click', () => switchMode('live'));
-els.tabImage.addEventListener('click', () => switchMode('image'));
-els.tabScreen.addEventListener('click', () => switchMode('screen'));
+els.tabSkills.addEventListener('click', () => switchMode('skills'));
 
-els.toggleLiveAuto.addEventListener('change', (e) => setLiveAutoRefresh(e.target.checked));
-els.btnStartScreen.addEventListener('click', startScreenCapture);
-els.btnStopScreen.addEventListener('click', stopScreenCapture);
-els.btnAnalyzeScreen.addEventListener('click', () => handleAnalyzeScreen());
-els.toggleScreenAuto.addEventListener('change', (e) => setScreenAutoRefresh(e.target.checked));
-
-els.marketSelect.addEventListener('change', (e) => {
+els.marketSelect.addEventListener('change', async (e) => {
   state.market = e.target.value;
-  loadMarket();
+  await loadMarket();
 });
 
 els.tfButtons.forEach((btn) => {
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', async () => {
     els.tfButtons.forEach((b) => b.classList.remove('is-active'));
     btn.classList.add('is-active');
     state.timeframe = btn.dataset.tf;
-    loadMarket();
+    await loadMarket();
   });
 });
 
@@ -624,79 +453,16 @@ els.csvUpload.addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
-els.btnAnalyzeLive.addEventListener('click', handleAnalyzeLive);
-els.btnAnalyzeImage.addEventListener('click', handleAnalyzeImage);
-
-els.dropzone.addEventListener('click', (e) => {
-  if (e.target === els.btnClearImage) return;
-  els.imageInput.click();
-});
-els.imageInput.addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  if (file) loadImageFile(file);
-});
-els.btnClearImage.addEventListener('click', (e) => {
-  e.stopPropagation();
-  clearImage();
-});
-
-els.dropzone.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  els.dropzone.classList.add('is-dragover');
-});
-els.dropzone.addEventListener('dragleave', () => {
-  els.dropzone.classList.remove('is-dragover');
-});
-els.dropzone.addEventListener('drop', (e) => {
-  e.preventDefault();
-  els.dropzone.classList.remove('is-dragover');
-  const file = e.dataTransfer?.files?.[0];
-  if (file) loadImageFile(file);
-});
-
-window.addEventListener('paste', (e) => {
-  const items = e.clipboardData?.items;
-  if (!items) return;
-  for (const item of items) {
-    if (item.type.startsWith('image/')) {
-      const file = item.getAsFile();
-      if (file) {
-        switchMode('image');
-        loadImageFile(file);
-      }
-      break;
-    }
-  }
-});
+els.btnAnalyzeLive.addEventListener('click', runAgentsEvaluation);
+els.toggleLiveAuto.addEventListener('change', (e) => setLiveAutoRefresh(e.target.checked));
+els.btnResetSkills.addEventListener('click', resetSkillsDb);
 
 els.btnTheme.addEventListener('click', () => {
   applyTheme(state.theme === 'dark' ? 'light' : 'dark');
 });
 
-els.btnApiKey.addEventListener('click', () => {
-  els.geminiKeyInput.value = state.apiKey;
-  els.apiModal.showModal();
-});
-els.btnCloseModal.addEventListener('click', () => els.apiModal.close());
-els.btnClearKey.addEventListener('click', () => {
-  state.apiKey = '';
-  sessionStorage.removeItem('chartsense_gemini_key');
-  els.geminiKeyInput.value = '';
-  updateApiStatusUI();
-  els.apiModal.close();
-});
-els.apiForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const val = els.geminiKeyInput.value.trim();
-  state.apiKey = val;
-  if (val) sessionStorage.setItem('chartsense_gemini_key', val);
-  else sessionStorage.removeItem('chartsense_gemini_key');
-  updateApiStatusUI();
-  els.apiModal.close();
-});
-
 // Boot
 applyTheme(state.theme);
 initChart();
-checkServerHealth();
+loadSkillsDb();
 loadMarket();
