@@ -123,7 +123,18 @@ app.post('/api/analyze', async (req, res) => {
         c: c.close,
         v: c.volume,
       }));
-      input = `${systemPrompt}\n\nAtivo: ${symbol || 'Desconhecido'} | Timeframe: ${timeframe || '1h'}\nÚltimos candles OHLCV (JSON):\n${JSON.stringify(compact)}`;
+      const textPrompt = `${systemPrompt}\n\nAtivo: ${symbol || 'Desconhecido'} | Timeframe: ${timeframe || '1h'}\nÚltimos candles OHLCV (JSON):\n${JSON.stringify(compact)}`;
+      if (imageBase64 && mimeType) {
+        input = [
+          {
+            type: 'text',
+            text: `${textPrompt}\n\nAbaixo também está a captura visual atual do gráfico aberto no app:`,
+          },
+          { type: 'image', data: imageBase64, mime_type: mimeType },
+        ];
+      } else {
+        input = textPrompt;
+      }
     } else {
       return res.status(400).json({ error: 'Modo de análise inválido.' });
     }

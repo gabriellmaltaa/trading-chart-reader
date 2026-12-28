@@ -23,14 +23,19 @@ const state = {
   hasServerKey: false,
   imageBase64: null,
   imageMimeType: null,
+  liveAutoTimer: null,
+  screenStream: null,
+  screenAutoTimer: null,
 };
 
 // DOM refs
 const els = {
   tabLive: document.getElementById('tab-live'),
   tabImage: document.getElementById('tab-image'),
+  tabScreen: document.getElementById('tab-screen'),
   viewLive: document.getElementById('view-live'),
   viewImage: document.getElementById('view-image'),
+  viewScreen: document.getElementById('view-screen'),
   marketSelect: document.getElementById('market-select'),
   tfButtons: document.querySelectorAll('.seg-btn[data-tf]'),
   toggleEma20: document.getElementById('toggle-ema20'),
@@ -41,6 +46,8 @@ const els = {
   hudSource: document.getElementById('hud-source'),
   hudOhlc: document.getElementById('hud-ohlc'),
   chartContainer: document.getElementById('chart-container'),
+  liveUpdatedAt: document.getElementById('live-updated-at'),
+  toggleLiveAuto: document.getElementById('toggle-live-auto'),
   btnAnalyzeLive: document.getElementById('btn-analyze-live'),
   dropzone: document.getElementById('dropzone'),
   imageInput: document.getElementById('image-input'),
@@ -50,6 +57,14 @@ const els = {
   btnClearImage: document.getElementById('btn-clear-image'),
   imageContext: document.getElementById('image-context'),
   btnAnalyzeImage: document.getElementById('btn-analyze-image'),
+  screenEmpty: document.getElementById('screen-empty'),
+  screenLiveWrap: document.getElementById('screen-live-wrap'),
+  screenVideo: document.getElementById('screen-video'),
+  screenStatusText: document.getElementById('screen-status-text'),
+  btnStartScreen: document.getElementById('btn-start-screen'),
+  btnStopScreen: document.getElementById('btn-stop-screen'),
+  toggleScreenAuto: document.getElementById('toggle-screen-auto'),
+  btnAnalyzeScreen: document.getElementById('btn-analyze-screen'),
   readingBadge: document.getElementById('reading-badge'),
   readingEmpty: document.getElementById('reading-empty'),
   readingLoading: document.getElementById('reading-loading'),
@@ -234,13 +249,15 @@ function applyTheme(theme) {
 // Mode switching
 function switchMode(mode) {
   state.mode = mode;
-  const isLive = mode === 'live';
-  els.tabLive.classList.toggle('is-active', isLive);
-  els.tabImage.classList.toggle('is-active', !isLive);
-  els.tabLive.setAttribute('aria-selected', String(isLive));
-  els.tabImage.setAttribute('aria-selected', String(!isLive));
-  els.viewLive.classList.toggle('hidden', !isLive);
-  els.viewImage.classList.toggle('hidden', isLive);
+  els.tabLive.classList.toggle('is-active', mode === 'live');
+  els.tabImage.classList.toggle('is-active', mode === 'image');
+  els.tabScreen.classList.toggle('is-active', mode === 'screen');
+  els.tabLive.setAttribute('aria-selected', String(mode === 'live'));
+  els.tabImage.setAttribute('aria-selected', String(mode === 'image'));
+  els.tabScreen.setAttribute('aria-selected', String(mode === 'screen'));
+  els.viewLive.classList.toggle('hidden', mode !== 'live');
+  els.viewImage.classList.toggle('hidden', mode !== 'image');
+  els.viewScreen.classList.toggle('hidden', mode !== 'screen');
 }
 
 // Reading UI
@@ -294,17 +311,35 @@ function updateApiStatusUI() {
   els.apiStatusText.textContent = ready ? 'Gemini IA' : 'IA Local';
 }
 
+function captureChartScreenshotBase64() {
+  if (!chart || typeof chart.takeScreenshot !== 'function') return null;
+  try {
+    const canvas = chart.takeScreenshot();
+    const dataUrl = canvas.toDataURL('image/png');
+    return dataUrl.split(',')[1] || null;
+  } catch {
+    return null;
+  }
+}
+
+function nowTimeLabel() {
+  return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
 // Analyze handlers
-async function handleAnalyzeLive() {
+async function handleAnalyzeLive({ silent = false } = {}) {
   if (!state.candles.length) return;
-  setReadingState('loading');
-  els.readingBadge.textContent = 'Analisando';
-  els.readingBadge.className = 'trend-badge is-neutral';
+  if (!silent) {
+    setReadingState('loading');
+    els.readingBadge.textContent = 'Analisando';
+    els.readingBadge.className = 'trend-badge is-neutral';
+  }
 
   if (hasAiKey()) {
     try {
       const headers = { 'Content-Type': 'application/json' };
       if (state.apiKey) headers['x-gemini-api-key'] = state.apiKey;
+      const chartImage = captureChartScreenshotBase64();
       const res = await fetch('/api/analyze', {
         method: 'POST',
         headers,
@@ -313,11 +348,14 @@ async function handleAnalyzeLive() {
           symbol: state.symbolName,
           timeframe: state.timeframe,
           candles: state.candles,
+          imageBase64: chartImage,
+          mimeType: chartImage ? 'image/png' : undefined,
         }),
       });
       const data = await res.json();
       if (res.ok) {
         renderReading(data);
+        els.liveUpdatedAt.textContent = `Leitura atualizada às ${nowTimeLabel()}.`;
         return;
       }
     } catch {
@@ -327,6 +365,142 @@ async function handleAnalyzeLive() {
 
   const localReading = analyzeCandlesLocally(state.candles, state.symbolName, state.timeframe);
   renderReading(localReading);
+  els.liveUpdatedAt.textContent = `Leitura atualizada às ${nowTimeLabel()}.`;
+}
+
+function setLiveAutoRefresh(enabled) {
+  if (state.liveAutoTimer) {
+    clearInterval(state.liveAutoTimer);
+    state.liveAutoTimer = null;
+  }
+  if (!enabled) return;
+  handleAnalyzeLive();
+  state.liveAutoTimer = setInterval(async () => {
+    if (state.mode !== 'live') return;
+    await loadMarket();
+    await handleAnalyzeLive({ silent: true });
+  }, 15000);
+}
+
+// Screen Capture (getDisplayMedia)
+async function startScreenCapture() {
+  if (!navigator.mediaDevices?.getDisplayMedia) {
+    showReadingError('Seu navegador não suporta captura de tela (getDisplayMedia).');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 15 },
+      audio: false,
+    });
+    state.screenStream = stream;
+    els.screenVideo.srcObject = stream;
+    els.screenEmpty.classList.add('hidden');
+    els.screenLiveWrap.classList.remove('hidden');
+    els.btnStopScreen.classList.remove('hidden');
+    els.toggleScreenAuto.disabled = false;
+    els.btnAnalyzeScreen.disabled = false;
+    els.screenStatusText.textContent = 'Janela conectada. Pronto para leitura ao vivo.';
+
+    const [track] = stream.getVideoTracks();
+    if (track) {
+      track.addEventListener('ended', () => stopScreenCapture());
+    }
+  } catch {
+    els.screenStatusText.textContent = 'Captura cancelada pelo usuário.';
+  }
+}
+
+function stopScreenCapture() {
+  if (state.screenAutoTimer) {
+    clearInterval(state.screenAutoTimer);
+    state.screenAutoTimer = null;
+  }
+  els.toggleScreenAuto.checked = false;
+  els.toggleScreenAuto.disabled = true;
+  els.btnAnalyzeScreen.disabled = true;
+  els.btnStopScreen.classList.add('hidden');
+
+  if (state.screenStream) {
+    state.screenStream.getTracks().forEach((t) => t.stop());
+    state.screenStream = null;
+  }
+  els.screenVideo.srcObject = null;
+  els.screenLiveWrap.classList.add('hidden');
+  els.screenEmpty.classList.remove('hidden');
+  els.screenStatusText.textContent = 'Nenhuma janela conectada.';
+}
+
+function captureVideoFrameBase64() {
+  const video = els.screenVideo;
+  if (!video || !video.videoWidth || !video.videoHeight) return null;
+  const maxWidth = 1440;
+  const scale = Math.min(1, maxWidth / video.videoWidth);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const dataUrl = canvas.toDataURL('image/png');
+  return dataUrl.split(',')[1] || null;
+}
+
+async function handleAnalyzeScreen({ silent = false } = {}) {
+  const frameBase64 = captureVideoFrameBase64();
+  if (!frameBase64) return;
+
+  if (!hasAiKey()) {
+    setScreenAutoRefresh(false);
+    els.toggleScreenAuto.checked = false;
+    showReadingError(
+      'Para analisar a janela capturada ao vivo, configure uma Gemini API Key em "IA Local" no topo.'
+    );
+    els.apiModal.showModal();
+    return;
+  }
+
+  if (!silent) {
+    setReadingState('loading');
+    els.readingBadge.textContent = 'Analisando';
+    els.readingBadge.className = 'trend-badge is-neutral';
+  }
+
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (state.apiKey) headers['x-gemini-api-key'] = state.apiKey;
+    const res = await fetch('/api/analyze', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        mode: 'image',
+        imageBase64: frameBase64,
+        mimeType: 'image/png',
+        context: 'Captura ao vivo de janela de trading aberta.',
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      if (!silent) showReadingError(data.error || 'Falha ao analisar tela.');
+      return;
+    }
+    renderReading(data);
+    els.screenStatusText.textContent = `Leitura ao vivo atualizada às ${nowTimeLabel()}.`;
+  } catch {
+    if (!silent) showReadingError('Erro de conexão com o servidor de análise.');
+  }
+}
+
+function setScreenAutoRefresh(enabled) {
+  if (state.screenAutoTimer) {
+    clearInterval(state.screenAutoTimer);
+    state.screenAutoTimer = null;
+  }
+  if (!enabled || !state.screenStream) return;
+  handleAnalyzeScreen();
+  state.screenAutoTimer = setInterval(() => {
+    if (state.mode !== 'screen' || !state.screenStream) return;
+    handleAnalyzeScreen({ silent: true });
+  }, 15000);
 }
 
 async function handleAnalyzeImage() {
@@ -399,6 +573,13 @@ function clearImage() {
 // Event Listeners
 els.tabLive.addEventListener('click', () => switchMode('live'));
 els.tabImage.addEventListener('click', () => switchMode('image'));
+els.tabScreen.addEventListener('click', () => switchMode('screen'));
+
+els.toggleLiveAuto.addEventListener('change', (e) => setLiveAutoRefresh(e.target.checked));
+els.btnStartScreen.addEventListener('click', startScreenCapture);
+els.btnStopScreen.addEventListener('click', stopScreenCapture);
+els.btnAnalyzeScreen.addEventListener('click', () => handleAnalyzeScreen());
+els.toggleScreenAuto.addEventListener('change', (e) => setScreenAutoRefresh(e.target.checked));
 
 els.marketSelect.addEventListener('change', (e) => {
   state.market = e.target.value;

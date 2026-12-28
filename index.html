@@ -58,6 +58,16 @@
           >
             Analisar Print
           </button>
+          <button
+            id="tab-screen"
+            class="mode-tab"
+            role="tab"
+            aria-selected="false"
+            data-mode="screen"
+            type="button"
+          >
+            Capturar Tela
+          </button>
         </nav>
 
         <div class="topbar-actions">
@@ -155,12 +165,18 @@
             </div>
 
             <div class="stage-footer">
-              <p class="hint-text">
+              <p id="live-updated-at" class="hint-text">
                 Use o scroll para zoom e arraste para navegar pelos candles.
               </p>
-              <button id="btn-analyze-live" class="btn-primary" type="button">
-                Ler Gráfico com IA
-              </button>
+              <div class="footer-actions">
+                <label class="toggle-chip" title="Atualiza a leitura automaticamente a cada 15 segundos">
+                  <input id="toggle-live-auto" type="checkbox" />
+                  <span>Ao Vivo (15s)</span>
+                </label>
+                <button id="btn-analyze-live" class="btn-primary" type="button">
+                  Ler Gráfico com IA
+                </button>
+              </div>
             </div>
           </div>
 
@@ -200,6 +216,49 @@
               <button id="btn-analyze-image" class="btn-primary" type="button" disabled>
                 Ler Print com IA
               </button>
+            </div>
+          </div>
+
+          <!-- SCREEN CAPTURE VIEW -->
+          <div id="view-screen" class="stage-view hidden">
+            <div class="screen-card">
+              <div id="screen-empty" class="screen-empty">
+                <div class="dropzone-icon" aria-hidden="true">
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <rect width="20" height="14" x="2" y="3" rx="2" />
+                    <path d="M8 21h8M12 17v4" />
+                  </svg>
+                </div>
+                <p class="dropzone-title">Visualizar gráfico de outro app aberto</p>
+                <p class="dropzone-sub">
+                  Compartilhe a janela ou aba do TradingView, Profit, MetaTrader ou corretora para receber leituras ao vivo automaticamente.
+                </p>
+                <button id="btn-start-screen" class="btn-primary" type="button">
+                  Selecionar Janela / App
+                </button>
+              </div>
+
+              <div id="screen-live-wrap" class="screen-live-wrap hidden">
+                <video id="screen-video" autoplay playsinline muted></video>
+              </div>
+            </div>
+
+            <div class="stage-footer">
+              <p id="screen-status-text" class="hint-text">
+                Nenhuma janela conectada.
+              </p>
+              <div class="footer-actions">
+                <button id="btn-stop-screen" class="btn-ghost hidden" type="button">
+                  Parar Captura
+                </button>
+                <label class="toggle-chip" title="Captura e analisa a janela compartilhada a cada 15 segundos">
+                  <input id="toggle-screen-auto" type="checkbox" disabled />
+                  <span>Ao Vivo (15s)</span>
+                </label>
+                <button id="btn-analyze-screen" class="btn-primary" type="button" disabled>
+                  Ler Tela Agora
+                </button>
+              </div>
             </div>
           </div>
         </section>
